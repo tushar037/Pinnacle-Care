@@ -1,0 +1,8 @@
+{
+  "name": "SheetCraft",
+  "description": "Automatic spreadsheet formatter, data hygiene auditor, and dynamic Excel chart workbook generator.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

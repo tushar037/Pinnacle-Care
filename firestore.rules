@@ -1,0 +1,435 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ------------------------------------------------------------------
+    // Global Hardened Primitives
+    // ------------------------------------------------------------------
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidEmailId(id) {
+      return id is string
+        && id.size() >= 3
+        && id.size() <= 160
+        && id.matches('^[a-z0-9._%+\\-]+@[a-z0-9.\\-]+\\.[a-z]{2,}$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function userEmail() {
+      return request.auth.token.email.lower();
+    }
+
+    // Bootstrapped primary admin verified by email_verified == true
+    function isAdmin() {
+      return isVerifiedUser()
+        && request.auth.token.email is string
+        && userEmail() == 'nptpp0217@gmail.com';
+    }
+
+    function isBoundedString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isStringList(val, maxLen) {
+      return val is list && val.size() <= maxLen && (val.size() == 0 || val[0] is string);
+    }
+
+    function isMapList(val, maxLen) {
+      return val is list && val.size() <= maxLen && (val.size() == 0 || val[0] is map);
+    }
+
+    // ------------------------------------------------------------------
+    // Domain Validation Blueprints
+    // ------------------------------------------------------------------
+    function isValidThemeId(val) {
+      return val in ['emerald', 'slate', 'indigo', 'charcoal'];
+    }
+
+    function isValidShareMode(val) {
+      return val in ['private', 'link_view', 'link_edit'];
+    }
+
+    function isValidRole(val) {
+      return val in ['viewer', 'editor', 'revoked'];
+    }
+
+    function isValidRequestStatus(val) {
+      return val in ['pending', 'approved', 'denied'];
+    }
+
+    function isValidWorkbook(data) {
+      return data.keys().hasAll([
+          'ownerId', 'title', 'subtitle', 'sourceName', 'datasetId',
+          'currencySymbol', 'themeId', 'shareMode', 'docNotes', 'pinnedRowIds',
+          'groups', 'columns', 'charts', 'rules', 'meta',
+          'createdAt', 'updatedAt', 'updatedByUid', 'updatedByName'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'title', 'subtitle', 'sourceName', 'datasetId',
+          'currencySymbol', 'themeId', 'shareMode', 'isLocked', 'docNotes', 'pinnedRowIds',
+          'groups', 'columns', 'charts', 'rules', 'meta',
+          'createdAt', 'updatedAt', 'updatedByUid', 'updatedByName'
+        ])
+        && isValidId(data.ownerId)
+        && isBoundedString(data.title, 1, 200)
+        && isBoundedString(data.subtitle, 0, 500)
+        && isBoundedString(data.sourceName, 0, 200)
+        && isBoundedString(data.datasetId, 0, 128)
+        && isBoundedString(data.currencySymbol, 0, 10)
+        && isValidThemeId(data.themeId)
+        && isValidShareMode(data.shareMode)
+        && (!('isLocked' in data) || data.isLocked is bool)
+        && isStringList(data.docNotes, 20)
+        && isStringList(data.pinnedRowIds, 50)
+        && isMapList(data.groups, 30)
+        && isMapList(data.columns, 80)
+        && isMapList(data.charts, 30)
+        && isMapList(data.rules, 20)
+        && data.meta is map
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && isValidId(data.updatedByUid)
+        && isBoundedString(data.updatedByName, 0, 120);
+    }
+
+    function isValidSheetRow(data) {
+      return data.keys().hasAll([
+          'ownerId', 'order', 'originalRowNumber', 'cells',
+          'createdAt', 'updatedAt', 'updatedByUid', 'updatedByName'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'order', 'originalRowNumber', 'cells',
+          'createdAt', 'updatedAt', 'updatedByUid', 'updatedByName'
+        ])
+        && isValidId(data.ownerId)
+        && data.order is number && data.order >= 0 && data.order <= 100000
+        && data.originalRowNumber is number && data.originalRowNumber >= 0 && data.originalRowNumber <= 100000
+        && isStringList(data.cells, 80)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && isValidId(data.updatedByUid)
+        && isBoundedString(data.updatedByName, 0, 120);
+    }
+
+    function isValidAccessGrant(data, emailId) {
+      return data.keys().hasAll(['email', 'role', 'displayName', 'grantedByUid', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['email', 'role', 'displayName', 'grantedByUid', 'createdAt', 'updatedAt'])
+        && isValidEmailId(data.email)
+        && data.email == emailId
+        && isValidRole(data.role)
+        && isBoundedString(data.displayName, 0, 120)
+        && isValidId(data.grantedByUid)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAccessRequest(data, uid) {
+      return data.keys().hasAll([
+          'requesterUid', 'requesterEmail', 'requesterName', 'note', 'status', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'requesterUid', 'requesterEmail', 'requesterName', 'note', 'status', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.requesterUid)
+        && data.requesterUid == uid
+        && isValidEmailId(data.requesterEmail)
+        && isBoundedString(data.requesterName, 0, 120)
+        && isBoundedString(data.note, 0, 300)
+        && isValidRequestStatus(data.status)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // ------------------------------------------------------------------
+    // Relational Access Helpers (Master Gate)
+    // ------------------------------------------------------------------
+    function parentWorkbook(workbookId) {
+      return get(/databases/$(database)/documents/workbooks/$(workbookId));
+    }
+
+    function hasAccessRole(workbookId, role) {
+      return isVerifiedUser()
+        && request.auth.token.email is string
+        && exists(/databases/$(database)/documents/workbooks/$(workbookId)/access/$(userEmail()))
+        && get(/databases/$(database)/documents/workbooks/$(workbookId)/access/$(userEmail())).data.role == role;
+    }
+
+    function isManagerOf(workbookId, wbData) {
+      return isAdmin() || wbData.ownerId == request.auth.uid;
+    }
+
+    function canReadWorkbookData(workbookId, wbData) {
+      return isAdmin()
+        || (
+          !hasAccessRole(workbookId, 'revoked')
+          && (
+            wbData.ownerId == request.auth.uid
+            || wbData.shareMode == 'link_view'
+            || wbData.shareMode == 'link_edit'
+            || hasAccessRole(workbookId, 'viewer')
+            || hasAccessRole(workbookId, 'editor')
+          )
+        );
+    }
+
+    function canEditWorkbookRows(workbookId, wbData) {
+      return isAdmin()
+        || (
+          !hasAccessRole(workbookId, 'revoked')
+          && !(('isLocked' in wbData) && wbData.isLocked == true)
+          && (
+            wbData.ownerId == request.auth.uid
+            || wbData.shareMode == 'link_edit'
+            || hasAccessRole(workbookId, 'editor')
+          )
+        );
+    }
+
+    // ------------------------------------------------------------------
+    // /workbooks/{workbookId}
+    // ------------------------------------------------------------------
+    match /workbooks/{workbookId} {
+      allow get: if isVerifiedUser()
+        && isValidId(workbookId)
+        && canReadWorkbookData(workbookId, existing());
+
+      // Owners list only their own workbooks; Admin lists all workbooks
+      allow list: if isVerifiedUser()
+        && (isAdmin() || existing().ownerId == request.auth.uid);
+
+      allow create: if isVerifiedUser()
+        && isValidId(workbookId)
+        && isValidWorkbook(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().updatedByUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (!('isLocked' in incoming()) || incoming().isLocked == false || isAdmin());
+
+      allow update: if isVerifiedUser()
+        && isValidId(workbookId)
+        && isValidWorkbook(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedByUid == request.auth.uid
+        && incoming().updatedAt == request.time
+        && (
+          // Action: Admin full management (including lock/unlock and access policy)
+          (
+            isAdmin()
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'title', 'subtitle', 'sourceName', 'datasetId',
+              'currencySymbol', 'themeId', 'shareMode', 'isLocked', 'docNotes', 'pinnedRowIds',
+              'groups', 'columns', 'charts', 'rules', 'meta',
+              'updatedAt', 'updatedByUid', 'updatedByName'
+            ])
+          )
+          ||
+          // Action: Owner manages unlocked workbook metadata & shareMode (cannot toggle isLocked)
+          (
+            existing().ownerId == request.auth.uid
+            && !(('isLocked' in existing()) && existing().isLocked == true)
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'title', 'subtitle', 'sourceName', 'datasetId',
+              'currencySymbol', 'themeId', 'shareMode', 'docNotes', 'pinnedRowIds',
+              'groups', 'columns', 'charts', 'rules', 'meta',
+              'updatedAt', 'updatedByUid', 'updatedByName'
+            ])
+          )
+        );
+
+      allow delete: if isVerifiedUser()
+        && isValidId(workbookId)
+        && isManagerOf(workbookId, existing());
+
+      // ----------------------------------------------------------------
+      // /workbooks/{workbookId}/rows/{rowId}
+      // ----------------------------------------------------------------
+      match /rows/{rowId} {
+        allow get: if isVerifiedUser()
+          && isValidId(workbookId)
+          && isValidId(rowId)
+          && exists(/databases/$(database)/documents/workbooks/$(workbookId))
+          && canReadWorkbookData(workbookId, parentWorkbook(workbookId).data);
+
+        allow list: if isVerifiedUser()
+          && exists(/databases/$(database)/documents/workbooks/$(workbookId))
+          && canReadWorkbookData(workbookId, parentWorkbook(workbookId).data);
+
+        allow create: if isVerifiedUser()
+          && isValidId(workbookId)
+          && isValidId(rowId)
+          && isValidSheetRow(incoming())
+          && incoming().updatedByUid == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/workbooks/$(workbookId))
+          && canEditWorkbookRows(workbookId, parentWorkbook(workbookId).data)
+          && incoming().ownerId == parentWorkbook(workbookId).data.ownerId;
+
+        allow update: if isVerifiedUser()
+          && isValidId(workbookId)
+          && isValidId(rowId)
+          && isValidSheetRow(incoming())
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedByUid == request.auth.uid
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'cells', 'order', 'originalRowNumber',
+            'updatedAt', 'updatedByUid', 'updatedByName'
+          ])
+          && exists(/databases/$(database)/documents/workbooks/$(workbookId))
+          && canEditWorkbookRows(workbookId, parentWorkbook(workbookId).data);
+
+        allow delete: if isVerifiedUser()
+          && isValidId(workbookId)
+          && isValidId(rowId)
+          && exists(/databases/$(database)/documents/workbooks/$(workbookId))
+          && canEditWorkbookRows(workbookId, parentWorkbook(workbookId).data);
+      }
+
+      // ----------------------------------------------------------------
+      // /workbooks/{workbookId}/access/{email}
+      // ----------------------------------------------------------------
+      match /access/{email} {
+        allow get: if isVerifiedUser()
+          && isValidId(workbookId)
+          && isValidEmailId(email)
+          && (
+            (request.auth.token.email is string && userEmail() == email)
+            || (
+              exists(/databases/$(database)/documents/workbooks/$(workbookId))
+              && isManagerOf(workbookId, parentWorkbook(workbookId).data)
+            )
+          );
+
+        allow list: if isVerifiedUser()
+          && exists(/databases/$(database)/documents/workbooks/$(workbookId))
+          && isManagerOf(workbookId, parentWorkbook(workbookId).data);
+
+        allow create: if isVerifiedUser()
+          && isValidId(workbookId)
+          && isValidEmailId(email)
+          && isValidAccessGrant(incoming(), email)
+          && incoming().grantedByUid == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/workbooks/$(workbookId))
+          && isManagerOf(workbookId, parentWorkbook(workbookId).data);
+
+        allow update: if isVerifiedUser()
+          && isValidId(workbookId)
+          && isValidEmailId(email)
+          && isValidAccessGrant(incoming(), email)
+          && incoming().email == existing().email
+          && incoming().createdAt == existing().createdAt
+          && incoming().grantedByUid == request.auth.uid
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'role', 'displayName', 'grantedByUid', 'updatedAt'
+          ])
+          && exists(/databases/$(database)/documents/workbooks/$(workbookId))
+          && isManagerOf(workbookId, parentWorkbook(workbookId).data);
+
+        allow delete: if isVerifiedUser()
+          && isValidId(workbookId)
+          && isValidEmailId(email)
+          && exists(/databases/$(database)/documents/workbooks/$(workbookId))
+          && isManagerOf(workbookId, parentWorkbook(workbookId).data);
+      }
+
+      // ----------------------------------------------------------------
+      // /workbooks/{workbookId}/accessRequests/{requesterUid}
+      // ----------------------------------------------------------------
+      match /accessRequests/{requesterUid} {
+        allow get: if isVerifiedUser()
+          && isValidId(workbookId)
+          && isValidId(requesterUid)
+          && (
+            requesterUid == request.auth.uid
+            || (
+              exists(/databases/$(database)/documents/workbooks/$(workbookId))
+              && isManagerOf(workbookId, parentWorkbook(workbookId).data)
+            )
+          );
+
+        allow list: if isVerifiedUser()
+          && exists(/databases/$(database)/documents/workbooks/$(workbookId))
+          && isManagerOf(workbookId, parentWorkbook(workbookId).data);
+
+        // Signed-in user can submit ONLY their own pending request
+        allow create: if isVerifiedUser()
+          && isValidId(workbookId)
+          && isValidId(requesterUid)
+          && requesterUid == request.auth.uid
+          && request.auth.token.email is string
+          && isValidAccessRequest(incoming(), requesterUid)
+          && incoming().requesterEmail == userEmail()
+          && incoming().status == 'pending'
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/workbooks/$(workbookId));
+
+        allow update: if isVerifiedUser()
+          && isValidId(workbookId)
+          && isValidId(requesterUid)
+          && isValidAccessRequest(incoming(), requesterUid)
+          && incoming().requesterUid == existing().requesterUid
+          && incoming().requesterEmail == existing().requesterEmail
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            // Action: Admin or owner approves/denies request
+            (
+              exists(/databases/$(database)/documents/workbooks/$(workbookId))
+              && isManagerOf(workbookId, parentWorkbook(workbookId).data)
+              && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+            )
+            ||
+            // Action: Requester updates their own pending note (cannot change status)
+            (
+              requesterUid == request.auth.uid
+              && existing().status == 'pending'
+              && incoming().status == 'pending'
+              && incoming().diff(existing()).affectedKeys().hasOnly(['note', 'requesterName', 'updatedAt'])
+            )
+          );
+
+        allow delete: if isVerifiedUser()
+          && isValidId(workbookId)
+          && isValidId(requesterUid)
+          && (
+            requesterUid == request.auth.uid
+            || (
+              exists(/databases/$(database)/documents/workbooks/$(workbookId))
+              && isManagerOf(workbookId, parentWorkbook(workbookId).data)
+            )
+          );
+      }
+    }
+  }
+}

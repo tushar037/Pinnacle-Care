@@ -1,0 +1,302 @@
+{
+  "entities": {
+    "Workbook": {
+      "title": "Workbook",
+      "description": "Metadata, column schema, charts, cleaning rules, lock state, and sharing settings for a live SheetCraft spreadsheet.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID of the user who owns this workbook."
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "description": "Display title of the workbook."
+        },
+        "subtitle": {
+          "type": "string",
+          "maxLength": 500,
+          "description": "Subtitle describing the spreadsheet contents."
+        },
+        "sourceName": {
+          "type": "string",
+          "maxLength": 200,
+          "description": "Original imported file or dataset name."
+        },
+        "datasetId": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "Identifier for the active source dataset."
+        },
+        "currencySymbol": {
+          "type": "string",
+          "maxLength": 10,
+          "description": "Currency symbol used for numeric formatting."
+        },
+        "themeId": {
+          "type": "string",
+          "enum": ["emerald", "slate", "indigo", "charcoal"],
+          "description": "Active visual styling theme ID."
+        },
+        "shareMode": {
+          "type": "string",
+          "enum": ["private", "link_view", "link_edit"],
+          "description": "Access level for signed-in collaborators opening the direct workbook link."
+        },
+        "isLocked": {
+          "type": "boolean",
+          "description": "When true, only the admin can modify rows or metadata."
+        },
+        "docNotes": {
+          "type": "array",
+          "description": "Optional documentation note lines (max 20)."
+        },
+        "pinnedRowIds": {
+          "type": "array",
+          "description": "IDs of highlighted and frozen working rows (max 50)."
+        },
+        "groups": {
+          "type": "array",
+          "description": "Column group header definitions (max 30)."
+        },
+        "columns": {
+          "type": "array",
+          "description": "Detected column schema definitions (max 80)."
+        },
+        "charts": {
+          "type": "array",
+          "description": "Dynamic chart specifications linked to the workbook (max 30)."
+        },
+        "rules": {
+          "type": "array",
+          "description": "Enabled data-cleaning rule configurations (max 20)."
+        },
+        "meta": {
+          "type": "object",
+          "description": "Detected raw table structure metadata."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the workbook was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the last metadata update."
+        },
+        "updatedByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID of the user who last updated the workbook metadata."
+        },
+        "updatedByName": {
+          "type": "string",
+          "maxLength": 120,
+          "description": "Display name of the user who last updated the workbook metadata."
+        }
+      },
+      "required": [
+        "ownerId",
+        "title",
+        "subtitle",
+        "sourceName",
+        "datasetId",
+        "currencySymbol",
+        "themeId",
+        "shareMode",
+        "docNotes",
+        "pinnedRowIds",
+        "groups",
+        "columns",
+        "charts",
+        "rules",
+        "meta",
+        "createdAt",
+        "updatedAt",
+        "updatedByUid",
+        "updatedByName"
+      ]
+    },
+    "SheetRow": {
+      "title": "SheetRow",
+      "description": "Individual spreadsheet row synced live via delta updates under a workbook.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID of the parent workbook owner."
+        },
+        "order": {
+          "type": "number",
+          "description": "Display sort order position within the workbook."
+        },
+        "originalRowNumber": {
+          "type": "number",
+          "description": "Original 1-based row number from import."
+        },
+        "cells": {
+          "type": "array",
+          "description": "Ordered cell string values matching the workbook columns (max 80)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the row was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the last cell edit on this row."
+        },
+        "updatedByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID of the user who last edited this row."
+        },
+        "updatedByName": {
+          "type": "string",
+          "maxLength": 120,
+          "description": "Display name of the user who last edited this row."
+        }
+      },
+      "required": [
+        "ownerId",
+        "order",
+        "originalRowNumber",
+        "cells",
+        "createdAt",
+        "updatedAt",
+        "updatedByUid",
+        "updatedByName"
+      ]
+    },
+    "AccessGrant": {
+      "title": "AccessGrant",
+      "description": "Per-email role assignment managed by the admin or workbook owner to control access to main data.",
+      "type": "object",
+      "properties": {
+        "email": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 160,
+          "pattern": "^[a-z0-9._%+\\-]+@[a-z0-9.\\-]+\\.[a-z]{2,}$",
+          "description": "Lowercased verified email address receiving access."
+        },
+        "role": {
+          "type": "string",
+          "enum": ["viewer", "editor", "revoked"],
+          "description": "Assigned role on the workbook."
+        },
+        "displayName": {
+          "type": "string",
+          "maxLength": 120,
+          "description": "Optional display label for the collaborator."
+        },
+        "grantedByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID of the admin or owner who granted or updated access."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when access was first created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when access was last modified."
+        }
+      },
+      "required": ["email", "role", "displayName", "grantedByUid", "createdAt", "updatedAt"]
+    },
+    "AccessRequest": {
+      "title": "AccessRequest",
+      "description": "Access request submitted by a signed-in user seeking viewer or editor access to a restricted workbook.",
+      "type": "object",
+      "properties": {
+        "requesterUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID of the signed-in user requesting access."
+        },
+        "requesterEmail": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 160,
+          "pattern": "^[a-z0-9._%+\\-]+@[a-z0-9.\\-]+\\.[a-z]{2,}$",
+          "description": "Verified email address of the requester."
+        },
+        "requesterName": {
+          "type": "string",
+          "maxLength": 120,
+          "description": "Display name of the requester."
+        },
+        "note": {
+          "type": "string",
+          "maxLength": 300,
+          "description": "Short reason for requesting access."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "approved", "denied"],
+          "description": "Current review status controlled by admin or owner."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the request was submitted."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the last status change."
+        }
+      },
+      "required": [
+        "requesterUid",
+        "requesterEmail",
+        "requesterName",
+        "note",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/workbooks/{workbookId}": {
+      "schema": { "$ref": "#/entities/Workbook" },
+      "description": "Top-level spreadsheet workbooks controlled by the owner and primary admin."
+    },
+    "/workbooks/{workbookId}/rows/{rowId}": {
+      "schema": { "$ref": "#/entities/SheetRow" },
+      "description": "Per-row documents enabling live delta cell updates with admin lock and role enforcement."
+    },
+    "/workbooks/{workbookId}/access/{email}": {
+      "schema": { "$ref": "#/entities/AccessGrant" },
+      "description": "Explicit per-email viewer/editor/revoked access grants managed by admin or owner."
+    },
+    "/workbooks/{workbookId}/accessRequests/{requesterUid}": {
+      "schema": { "$ref": "#/entities/AccessRequest" },
+      "description": "Pending and resolved access requests awaiting admin or owner review."
+    }
+  }
+}
